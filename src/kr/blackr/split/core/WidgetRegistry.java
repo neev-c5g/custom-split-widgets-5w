@@ -36,6 +36,14 @@ public final class WidgetRegistry {
     public boolean isEnabled(String id){return enabled.contains(id);}
     public void setEnabled(String id,boolean value){require(id);if(value)enabled.add(id);else enabled.remove(id);}
     public void move(String id,int position){require(id);if(position<0||position>=order.size())throw new IndexOutOfBoundsException();order.remove(id);order.add(position,id);}
+    /** Move into an enabled/disabled column at the requested position within that column. */
+    public void moveToGroup(String id,boolean active,int position){
+        require(id);if(position<0)throw new IndexOutOfBoundsException();setEnabled(id,active);order.remove(id);
+        List<String> group=new ArrayList<String>();for(String candidate:order)if(enabled.contains(candidate)==active)group.add(candidate);
+        if(position>group.size())position=group.size();int index;
+        if(group.isEmpty())index=order.size();else if(position==group.size())index=order.indexOf(group.get(group.size()-1))+1;else index=order.indexOf(group.get(position));
+        order.add(index,id);
+    }
     public List<String> savedOrder(){return Collections.unmodifiableList(new ArrayList<String>(order));}
     public Set<String> savedEnabled(){return Collections.unmodifiableSet(new LinkedHashSet<String>(enabled));}
     private void require(String id){if(!available.containsKey(id))throw new IllegalArgumentException("unknown widget");}

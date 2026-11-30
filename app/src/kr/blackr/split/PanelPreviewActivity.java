@@ -26,7 +26,7 @@ public final class PanelPreviewActivity extends Activity {
         root.addView(title,new LinearLayout.LayoutParams(-1,48));root.addView(status,new LinearLayout.LayoutParams(-1,40));
         PageSwipeFrame gesture=new PageSwipeFrame(this);FrameLayout host=new FrameLayout(this);gesture.addView(host,new FrameLayout.LayoutParams(-1,-1));root.addView(gesture,new LinearLayout.LayoutParams(-1,0,1));setContentView(root);
         pager=new AddonPager(this,host,new AddonPager.Listener(){public void onPage(int current,int count,String name){title.setText(count==0?"패널 미리보기":name+"  "+current+" / "+count);}public void onStatus(String text){status.setText(text);}});
-        gesture.setOnPage(new PageSwipeFrame.OnPage(){public void onMove(int delta){pager.move(delta);}});
+        gesture.setOnPage(new PageSwipeFrame.OnPage(){public boolean onMove(int delta){return pager.move(delta);}});
         SharedPreferences p=getSharedPreferences("split-widgets",MODE_PRIVATE);Set<String> enabled=p.getStringSet("enabled",new HashSet<String>());
         List<String> order=Arrays.asList(p.getString("order","").split(","));List<AddonDiscovery.Addon> found=AddonDiscovery.find(this),selected=new ArrayList<AddonDiscovery.Addon>();
         for(String key:order)for(AddonDiscovery.Addon a:found)if(enabled.contains(key)&&a.key().equals(key))selected.add(a);

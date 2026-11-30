@@ -1,7 +1,13 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.blackr.customsplit" android:versionCode="6" android:versionName="1.0.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="kr.blackr.customsplit" android:versionCode="8" android:versionName="1.0.2">
   <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="19" />
   <uses-permission android:name="dev.ev6.taximeter.prototype.permission.BIND_SPLIT_METER" />
   <application android:label="분할화면 커스텀" android:allowBackup="false" android:icon="@drawable/ic_launcher" android:theme="@android:style/Theme.Holo.NoActionBar">
+    <service android:name="kr.blackr.split.clock.ClockWidgetService" android:exported="true" android:label="시계">
+      <intent-filter><action android:name="kr.blackr.customsplit.action.WIDGET_PROVIDER"/></intent-filter>
+      <meta-data android:name="kr.blackr.customsplit.widget.ID" android:value="clock"/>
+      <meta-data android:name="kr.blackr.customsplit.widget.TITLE" android:value="시계"/>
+      <meta-data android:name="kr.blackr.customsplit.widget.VERSION" android:value="1"/>
+    </service>
     <provider android:name="kr.blackr.split.PanelConfigProvider" android:authorities="kr.blackr.customsplit.config" android:exported="true" />
     <activity android:name="kr.blackr.split.PanelPreviewActivity" android:exported="false" />
     <activity android:name="kr.blackr.split.AddonPreviewActivity" android:exported="false" />

@@ -22,6 +22,7 @@ public final class AddonSession {
     public interface Listener { void onStatus(String message); }
     private final Context context;private final AddonDiscovery.Addon addon;private final FrameLayout host;private final Listener listener;
     private final Handler ui=new Handler(Looper.getMainLooper());private final String token=UUID.randomUUID().toString();
+    private String theme=WidgetProtocol.THEME_DARK;
     private Messenger provider;private boolean bound,closed,received;private int layoutId=-1;
     private final Runnable timeout=new Runnable(){public void run(){if(!closed&&!received){listener.onStatus("위젯 응답 없음");close();}}};
     private final Messenger replies=new Messenger(new Handler(Looper.getMainLooper()){@Override public void handleMessage(Message msg){
@@ -37,6 +38,12 @@ public final class AddonSession {
             if(!addon.component.getPackageName().equals(views.getPackage())){listener.onStatus("위젯 제공자 불일치");close();return;}
             if(host.getChildCount()==1 && layoutId==views.getLayoutId()) views.reapply(context,host.getChildAt(0));
             else { View result=views.apply(context,host);host.removeAllViews();host.addView(result,new FrameLayout.LayoutParams(-1,-1));layoutId=views.getLayoutId(); }
+            if(!context.getPackageName().equals(views.getPackage()) && !"kr.blackr.customsplit".equals(views.getPackage())){
+                View page=host.getChildAt(0);
+                page.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                // The parent already measures to the visible panel bounds.
+                page.setPadding(0,0,0,0);
+            }
             received=true;ui.removeCallbacks(timeout);listener.onStatus("");
         }catch(RuntimeException e){listener.onStatus("위젯 표시 오류");close();}
     }});
@@ -44,7 +51,7 @@ public final class AddonSession {
         @Override public void onServiceConnected(ComponentName name,IBinder binder){
             if(closed||!addon.component.equals(name)){close();return;}
             provider=new Messenger(binder);Message msg=Message.obtain(null,WidgetProtocol.SUBSCRIBE);msg.replyTo=replies;
-            Bundle data=new Bundle();data.putString(WidgetProtocol.KEY_INSTANCE,token);data.putInt(WidgetProtocol.KEY_VERSION,WidgetProtocol.VERSION);msg.setData(data);
+            Bundle data=new Bundle();data.putString(WidgetProtocol.KEY_INSTANCE,token);data.putInt(WidgetProtocol.KEY_VERSION,WidgetProtocol.VERSION);data.putString(WidgetProtocol.KEY_THEME,theme);msg.setData(data);
             try{provider.send(msg);}catch(RemoteException e){listener.onStatus("위젯 연결 실패");close();}
         }
         @Override public void onServiceDisconnected(ComponentName name){if(!closed){listener.onStatus("위젯 연결 끊김");close();}}
@@ -53,6 +60,7 @@ public final class AddonSession {
         if(context==null||addon==null||host==null||listener==null)throw new IllegalArgumentException();
         this.context=context;this.addon=addon;this.host=host;this.listener=listener;
     }
+    void setTheme(String value){theme=WidgetProtocol.THEME_LIGHT.equals(value)?WidgetProtocol.THEME_LIGHT:WidgetProtocol.THEME_DARK;}
     /** Only call after the user has enabled this exact component and widget ID. */
     public boolean start(){
         if(closed||bound)throw new IllegalStateException();

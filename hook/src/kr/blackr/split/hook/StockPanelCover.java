@@ -12,6 +12,34 @@ public final class StockPanelCover {
     public interface Listener { void close(); }
     private ViewGroup parent;
     private Cover cover;
+    private View windowRoot;
+    private final android.graphics.drawable.Drawable seam = new android.graphics.drawable.Drawable() {
+        private final android.graphics.Paint clear = new android.graphics.Paint();
+        private final int[] windowPosition = new int[2], panelPosition = new int[2];
+        { clear.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)); }
+        @Override public void draw(android.graphics.Canvas canvas) {
+            if (parent == null || cover == null || cover.getVisibility() != View.VISIBLE) return;
+            windowRoot.getLocationOnScreen(windowPosition);
+            parent.getLocationOnScreen(panelPosition);
+            int width = panelPosition[0] - windowPosition[0];
+            if (width != 4 || windowRoot.getWidth() - parent.getWidth() != width) return;
+            int top = Math.max(0, panelPosition[1] - windowPosition[1]);
+            canvas.drawRect(0, top, width, Math.min(windowRoot.getHeight(), top + parent.getHeight()), clear);
+        }
+        public void setAlpha(int alpha) {}
+        public void setColorFilter(android.graphics.ColorFilter filter) {}
+        public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    };
+    private void showSeamMask() {
+        if (windowRoot != null) {
+            seam.setBounds(0, 0, windowRoot.getWidth(), windowRoot.getHeight());
+            windowRoot.getOverlay().add(seam);
+        }
+    }
+    private void hideSeamMask() {
+        if (windowRoot != null) windowRoot.getOverlay().remove(seam);
+    }
+    private android.widget.Button restoreButton;
 
     /** Must be called on the window's UI thread; content must not already have a parent. */
     public boolean attach(ViewGroup root, View content, Listener listener) {
@@ -26,20 +54,77 @@ public final class StockPanelCover {
             root.addView(next, new ViewGroup.LayoutParams(-1, -1));
             parent = root;
             cover = next;
+            windowRoot = root.getRootView();
+            showSeamMask();
             return true;
         } catch (RuntimeException e) {
+            hideSeamMask(); windowRoot = null; parent = null; cover = null;
             if (next.getParent() == root) root.removeView(next);
             if (content.getParent() == next) next.removeView(content);
             return false;
         }
     }
 
+    static android.widget.Button switchButton(android.content.Context context, boolean light, String label){
+        android.widget.Button button=new android.widget.Button(context){
+            final android.graphics.Paint ink=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            final android.graphics.Path arrows=new android.graphics.Path();
+            @Override protected void onDraw(android.graphics.Canvas canvas){
+                float scale=Math.min(getWidth()/60f,getHeight()/56f)*31f/28f;
+                int save=canvas.save();
+                canvas.translate(getWidth()/2f-14*scale,getHeight()/2f-14*scale);
+                canvas.scale(scale,scale);
+                ink.setColor(getCurrentTextColor());ink.setStyle(android.graphics.Paint.Style.STROKE);
+                ink.setStrokeWidth(2.1f);ink.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                ink.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+                arrows.reset();arrows.moveTo(4,9);arrows.lineTo(23,9);
+                arrows.moveTo(18,4);arrows.lineTo(23,9);arrows.lineTo(18,14);
+                arrows.moveTo(24,19);arrows.lineTo(5,19);
+                arrows.moveTo(10,14);arrows.lineTo(5,19);arrows.lineTo(10,24);
+                canvas.drawPath(arrows,ink);canvas.restoreToCount(save);
+            }
+        };
+        button.setContentDescription(label);
+        button.setTextColor(light?0xff34474b:0xffe3ebed);
+        android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();
+        for(boolean pressed:new boolean[]{true,false}){
+            android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+            bg.setCornerRadius(12);bg.setStroke(1,light?0xff939c9e:0xff69737b);
+            bg.setColor(light?(pressed?0xffd5dfdf:0xfff4f3f1):(pressed?0xff414e56:0xff262d34));
+            states.addState(pressed?new int[]{android.R.attr.state_pressed}:new int[]{},bg);
+        }
+        button.setBackground(states);
+        return button;
+    }
+
+    /** Exposes stock children while keeping a small explicit return control. */
+    public boolean showStock() {
+        if(!attached()||restoreButton!=null)return false;
+        final ViewGroup root=parent; final Cover owned=cover;
+        boolean light=(root.getResources().getConfiguration().uiMode & 48)==16;
+        android.widget.Button button=switchButton(root.getContext(),light,"커스텀 화면으로 전환");
+        FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(60,56,android.view.Gravity.TOP|android.view.Gravity.RIGHT);
+        params.setMargins(0,26,28,0);
+        try {
+            root.addView(button,params);restoreButton=button;owned.setVisibility(View.GONE);hideSeamMask();
+            button.setOnClickListener(new View.OnClickListener(){public void onClick(View v){showCustom();}});
+            return true;
+        } catch(RuntimeException e){ if(button.getParent()==root)root.removeView(button);restoreButton=null;owned.setVisibility(View.VISIBLE);return false; }
+    }
+    public void showCustom(){
+        android.widget.Button button=restoreButton;restoreButton=null;
+        if(button!=null && button.getParent() instanceof ViewGroup)((ViewGroup)button.getParent()).removeView(button);
+        if(cover!=null && cover.getVisibility()!=View.VISIBLE){cover.setVisibility(View.VISIBLE);showSeamMask();}
+    }
+    public boolean showingStock(){return restoreButton!=null;}
     public boolean attached() {
         return parent != null && cover != null && cover.getParent() == parent;
     }
 
     /** Removes only our views, preserving all stock children and their state. */
     public void release() {
+        showCustom();
+        hideSeamMask(); windowRoot = null;
         ViewGroup old = parent;
         Cover view = cover;
         parent = null;
@@ -59,8 +144,38 @@ public final class StockPanelCover {
         Cover(ViewGroup root, Listener listener) {
             super(root.getContext());
             this.listener = listener;
-            setBackgroundColor(Color.rgb(22, 33, 42));
+            setBackgroundColor(Color.TRANSPARENT);
+            clearEdge.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR));
             setClickable(true);
+        }
+        private final android.graphics.Path outline = new android.graphics.Path();
+        private static final int INSET=12;
+        private static int bottomInset(int height) { return height > PanelHeightLease.BAR_TOP ? 0 : INSET; }
+        private final android.graphics.Path outside=new android.graphics.Path();
+        private final android.graphics.Paint clearEdge=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        @Override protected void onMeasure(int widthSpec,int heightSpec){
+            int height=MeasureSpec.getSize(heightSpec);
+            int top=INSET, bottom=bottomInset(height);
+            if(getPaddingLeft()!=INSET || getPaddingTop()!=top || getPaddingBottom()!=bottom)setPadding(INSET,top,INSET,bottom);
+            super.onMeasure(widthSpec,heightSpec);
+        }
+        @Override protected void onSizeChanged(int w, int h, int oldWidth, int oldHeight) {
+            super.onSizeChanged(w,h,oldWidth,oldHeight);
+            outline.reset();
+            if (w > 2*INSET && h > INSET+bottomInset(h)) outline.addRoundRect(
+                    new android.graphics.RectF(INSET, INSET, w-INSET, h-bottomInset(h)),
+                    28, 28, android.graphics.Path.Direction.CW);
+            outside.reset();
+            outside.setFillType(android.graphics.Path.FillType.EVEN_ODD);
+            outside.addRect(0,0,w,h,android.graphics.Path.Direction.CW);
+            outside.addPath(outline);
+        }
+        @Override public void draw(android.graphics.Canvas canvas) {
+            canvas.drawPath(outside,clearEdge);
+            int save=canvas.save();
+            canvas.clipPath(outline);
+            super.draw(canvas);
+            canvas.restoreToCount(save);
         }
         void cancelGesture() { pointer = -1; closing = false; }
         @Override public boolean dispatchTouchEvent(MotionEvent event) {
