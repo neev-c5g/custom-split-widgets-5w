@@ -4,6 +4,14 @@
 
 기본 미디어·시계 위젯과 전화 수신 화면을 제공하며, 설정에서 사용할 위젯과 순서를 정할 수 있습니다. 미디어 위젯은 차량의 화이트·블랙 모드에 맞춰 소스, 앨범 표지와 재생 정보를 표시합니다.
 
+## 네메시스 앱 개발자분께 · 분할화면 위젯 SDK
+
+만드신 앱에서 지도를 보면서도 확인하고 싶은 값이나 자주 누르는 버튼이 있나요? **분할화면 위젯 SDK로 그 기능을 오른쪽 패널에 연결해 주세요.** 예를 들어 택시미터기는 전체 화면 앱에서 운행을 시작하면 위젯에서도 같은 운행의 요금과 거리를 보여줍니다. 위젯에서 앱을 열어 운행기록을 확인할 수도 있습니다.
+
+시계 예제의 위젯 서비스를 내 앱에 추가하고, 시각을 표시하는 부분을 앱의 상태 값으로 바꿔 보세요. 패널 화면은 Android 4.4용 `RemoteViews`로 만들고, 버튼은 `PendingIntent`로 앱의 기존 기능에 연결할 수 있습니다. 연동한 앱을 설치하면 사용자가 분할화면 커스텀 설정에서 위젯을 골라 원하는 순서에 놓을 수 있습니다.
+
+[SDK 다운로드](https://github.com/neev-c5g/custom-split-widgets-5w/releases/download/v1.0.2/custom-split-widget-sdk-1.0.2.zip) · [개발 가이드](https://github.com/neev-c5g/custom-split-widgets-5w/tree/main/widget-sdk#시작하기) · [시계 예제 소스](https://github.com/neev-c5g/custom-split-widgets-5w/tree/main/widget-sdk/examples/clock)
+
 **택시미터기는 별도 설치 앱입니다.** 설치한 뒤 분할화면 커스텀 설정에서 택시미터기 위젯을 활성화해 주세요. [택시미터기 다운로드 및 설치 안내](https://github.com/neev-c5g/taximeter-5w)
 
 - [NEMESIS USB 설치 ZIP](custom-split-main-1.0.2-nemesis.zip)
