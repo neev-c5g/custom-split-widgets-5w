@@ -19,11 +19,44 @@ import java.util.Set;
 public final class PanelConfigProvider extends ContentProvider {
     public static final String AUTHORITY = "kr.blackr.customsplit.config";
     public static final Uri URI = Uri.parse("content://" + AUTHORITY);
-    private static long closeAt;
+    private static long closeAt, themeBarAt, themePreparingAt, themeVisibleAt;
+    private static final kr.blackr.split.core.PhoneBridgeState phoneBridge=new kr.blackr.split.core.PhoneBridgeState();
     @Override public boolean onCreate() { return true; }
     @Override public Bundle call(String method, String arg, Bundle extras) {
         int caller = Binder.getCallingUid();
         SharedPreferences prefs = getContext().getSharedPreferences("split-widgets", 0);
+        if(method!=null&&method.startsWith("phone_bridge_")){
+            boolean phone=false;try{phone=getContext().getPackageManager().getApplicationInfo("com.hkmc.bluetooth",0).uid==caller;}catch(PackageManager.NameNotFoundException ignored){}
+            boolean split=caller==Process.SYSTEM_UID;long now=SystemClock.elapsedRealtime();Bundle out=new Bundle();
+            synchronized(phoneBridge){
+                if("phone_bridge_phone".equals(method)){if(!phone)throw new SecurityException("phone only");phoneBridge.phoneHeartbeat(now,extras==null?0:extras.getInt("capabilities",0),extras==null?null:extras.getString("caller"),extras==null?-1:extras.getInt("privacy",-1),extras==null?0:extras.getLong("session",0));out.putBoolean("panel_ready",phoneBridge.panelReady(now));out.putBoolean("host_available",phoneBridge.hostAvailable(now));out.putInt("command",phoneBridge.take(now));return out;}
+                if("phone_bridge_panel".equals(method)){if(!split)throw new SecurityException("split only");phoneBridge.hostHeartbeat(now,extras!=null&&extras.getBoolean("willing",false));phoneBridge.panelHeartbeat(now,extras!=null&&extras.getBoolean("ready",false),extras==null?0:extras.getLong("session",0));out.putInt("capabilities",phoneBridge.capabilities(now));out.putString("caller",phoneBridge.caller(now));out.putInt("privacy",phoneBridge.privacy(now));out.putLong("session",phoneBridge.session(now));return out;}
+                if("phone_bridge_command".equals(method)){if(!split)throw new SecurityException("split only");out.putLong("sequence",phoneBridge.enqueue(now,extras==null?0:extras.getInt("action",0),extras==null?0:extras.getLong("session",0)));return out;}
+            }
+            throw new IllegalArgumentException("unknown phone bridge method");
+        }
+        if ("theme_bar_heartbeat".equals(method)) {
+            if(caller!=Process.SYSTEM_UID)throw new SecurityException("system only");
+            boolean active=extras!=null&&extras.getBoolean("active",false);
+            boolean preparing=extras!=null&&extras.getBoolean("preparing",false);
+            synchronized(PanelConfigProvider.class){long now=SystemClock.elapsedRealtime();themeBarAt=active?now:0;themePreparingAt=preparing?now:0;}
+            return new Bundle();
+        }
+        if ("theme_bar_visible".equals(method)) {
+            boolean nav=false;try{nav=getContext().getPackageManager().getApplicationInfo("com.mnsoft.navi",0).uid==caller;}catch(PackageManager.NameNotFoundException ignored){}
+            if(!nav)throw new SecurityException("navigation only");
+            boolean visible=extras!=null&&extras.getBoolean("visible",false);
+            synchronized(PanelConfigProvider.class){themeVisibleAt=visible?SystemClock.elapsedRealtime():0;}
+            return new Bundle();
+        }
+        if ("theme_bar_state".equals(method)) {
+            boolean allowed=caller==Process.SYSTEM_UID||caller==Process.myUid();
+            if(!allowed)try{allowed=getContext().getPackageManager().getApplicationInfo("com.mnsoft.navi",0).uid==caller;}catch(PackageManager.NameNotFoundException ignored){}
+            if(!allowed)throw new SecurityException("navigation only");
+            Bundle out=new Bundle();long now=SystemClock.elapsedRealtime();
+            synchronized(PanelConfigProvider.class){out.putBoolean("configured",prefs.getBoolean("panel-active",false)&&MediaOptions.keepBar(prefs)&&modEnabled());out.putBoolean("active",themeBarAt>0&&now>=themeBarAt&&now-themeBarAt<=2500);out.putBoolean("visible",themeVisibleAt>0&&now>=themeVisibleAt&&now-themeVisibleAt<=2500);out.putBoolean("preparing",themePreparingAt>0&&now>=themePreparingAt&&now-themePreparingAt<=2500);out.putBoolean("allow_other_apps",false);}
+            return out;
+        }
         if ("request_close".equals(method)) {
             if (!prefs.getBoolean("panel-active",false) || !allowedAddon(caller,prefs)) throw new SecurityException("not an enabled widget");
             synchronized (PanelConfigProvider.class) {long now=SystemClock.elapsedRealtime();if(now-closeAt>=1000)closeAt=now;}
@@ -31,6 +64,7 @@ public final class PanelConfigProvider extends ContentProvider {
         }
         if (caller != Process.SYSTEM_UID && caller != Process.myUid()) throw new SecurityException("system only");
         if (!"snapshot".equals(method)) throw new IllegalArgumentException("unknown method");
+        BuiltinDefaults.ensure(prefs);
         Set<String> enabled = prefs.getStringSet("enabled", new HashSet<String>());
         ArrayList<String> selected = new ArrayList<String>();
         for (String key : prefs.getString("order", "").split(",")) {
@@ -38,9 +72,18 @@ public final class PanelConfigProvider extends ContentProvider {
         }
         Bundle result = new Bundle();
         result.putBoolean("active", prefs.getBoolean("panel-active", false));
+        result.putBoolean("show_stock_button",prefs.getBoolean("show-stock-button",true));
+        result.putString("theme", prefs.getString("theme", "dark"));
+        boolean page = MediaOptions.page(prefs), keepBar = MediaOptions.keepBar(prefs);
+        result.putBoolean("media_page_enabled", page);
+        result.putBoolean("keep_bottom_bar", keepBar);
+        result.putString("media_mode", page ? "page" : keepBar ? "bottom" : "off");
         result.putStringArrayList("selected", selected);
         synchronized (PanelConfigProvider.class) { result.putLong("close_at",closeAt); }
         return result;
+    }
+    private boolean modEnabled(){
+        try{java.io.FileInputStream in=new java.io.FileInputStream("/data/hmgapi/public/state.json");try{java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();byte[] buffer=new byte[4096];int n;while((n=in.read(buffer))!=-1){if(out.size()+n>131072)return false;out.write(buffer,0,n);}org.json.JSONObject root=new org.json.JSONObject(new String(out.toByteArray(),"UTF-8"));org.json.JSONObject mods=root.optJSONObject("mods");org.json.JSONObject mod=mods==null?null:mods.optJSONObject("custom-split-main");return mod!=null&&Boolean.TRUE.equals(mod.opt("enabled"));}finally{in.close();}}catch(Exception e){return false;}catch(LinkageError e){return false;}
     }
     private boolean allowedAddon(int uid,SharedPreferences prefs) {
         if(uid==Process.SYSTEM_UID||uid==Process.myUid())return true;

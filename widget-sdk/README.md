@@ -1,8 +1,8 @@
-# 분할화면 커스텀 위젯 SDK 1.0.0
+# 분할화면 커스텀 위젯 SDK 1.0.2
 
-분할화면 커스텀 1.0.0에서 다른 앱의 위젯을 표시하기 위한 Android 소스 SDK입니다. 호스트와 위젯 앱은 별도 APK이며 프로토콜 버전은 **1**입니다. Android 4.4(API 19)에서 동작합니다.
+분할화면 커스텀 1.0.2에서 다른 앱의 위젯을 표시하기 위한 Android 소스 SDK입니다. 호스트와 위젯 앱은 별도 APK이며 프로토콜 버전은 **1**입니다. Android 4.4(API 19)에서 동작합니다.
 
-[SDK 전체 ZIP 다운로드](custom-split-widget-sdk-1.0.0.zip) · [호스트 설치](../README.md) · [시계 예제](examples/clock)
+[SDK 전체 ZIP 다운로드](custom-split-widget-sdk-1.0.2.zip) · [호스트 설치](../README.md) · [시계 예제](examples/clock)
 
 ## 시작하기
 
@@ -16,6 +16,8 @@
 ## 크기와 화면
 
 프로토콜 v1은 너비·높이·밀도 정보를 제공자에게 보내지 않습니다. 호스트가 `RemoteViews`를 현재 패널의 사용 가능 영역에 `match_parent`로 적용하므로 고정 픽셀 크기를 가정하지 말고 유연한 레이아웃과 `dp`/`sp`를 사용하세요. 순정 패널 크기와 여백은 기기 및 테마에 따라 달라질 수 있습니다. 지원되는 Android 4.4 `RemoteViews` 뷰와 메서드만 사용하고 실제 대상 차량에서 확인하세요.
+
+구독 시 `WidgetProtocol.KEY_THEME`로 현재 테마(`light` 또는 `dark`)를 읽을 수 있습니다. 서비스 메타데이터 `kr.blackr.customsplit.widget.SHOW_TITLE`로 호스트의 제목 표시 여부를 지정할 수 있습니다.
 
 ## 버튼과 앱 열기
 

@@ -18,16 +18,18 @@ import kr.blackr.split.sdk.WidgetProtocol;
 /** Minimal example: one subscriber, updates only while a host has subscribed. */
 public class ClockWidgetService extends Service {
     private final Handler ui=new Handler();
-    private Messenger client;private String instance;private int presses;
+    private Messenger client;private String instance;private int presses;private boolean light;
     private final Messenger incoming=new Messenger(new Handler(){@Override public void handleMessage(Message message){
         Bundle b=message.getData();String token=b==null?null:b.getString(WidgetProtocol.KEY_INSTANCE);
         if(message.what==WidgetProtocol.SUBSCRIBE&&message.replyTo!=null&&token!=null&&b.getInt(WidgetProtocol.KEY_VERSION,-1)==WidgetProtocol.VERSION){
-            client=message.replyTo;instance=token;ui.removeCallbacks(tick);ui.post(tick);
+            client=message.replyTo;instance=token;light=WidgetProtocol.THEME_LIGHT.equals(b.getString(WidgetProtocol.KEY_THEME));ui.removeCallbacks(tick);ui.post(tick);
         }else if(message.what==WidgetProtocol.UNSUBSCRIBE&&token!=null&&token.equals(instance)){stopUpdates();}
     }});
     private final Runnable tick=new Runnable(){public void run(){
         if(client==null)return;
         RemoteViews view=new RemoteViews(getPackageName(),R.layout.widget_clock);
+        view.setInt(R.id.clock,"setBackgroundColor",light ? 0xfff3f5f5 : 0xff16212a);
+        view.setTextColor(R.id.clock,light ? 0xff182a31 : 0xffffffff);
         view.setTextViewText(R.id.clock,new SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date())+"\n누름 "+presses);
         Intent click=new Intent(ClockWidgetService.this,ClockWidgetService.this.getClass()).setAction("example.splitclock.TAP");
         view.setOnClickPendingIntent(R.id.clock,PendingIntent.getService(ClockWidgetService.this,0,click,PendingIntent.FLAG_UPDATE_CURRENT));

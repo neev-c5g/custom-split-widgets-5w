@@ -7,7 +7,9 @@ public final class WidgetProtocol {
     public static final String SERVICE_ACTION="kr.blackr.customsplit.action.WIDGET_PROVIDER";
     public static final String META_ID="kr.blackr.customsplit.widget.ID";
     public static final String META_TITLE="kr.blackr.customsplit.widget.TITLE";
+    public static final String META_SHOW_TITLE="kr.blackr.customsplit.widget.SHOW_TITLE";
     public static final String META_VERSION="kr.blackr.customsplit.widget.VERSION";
+    public static final String KEY_THEME="theme", THEME_LIGHT="light", THEME_DARK="dark";
     public static final String KEY_VERSION="version", KEY_INSTANCE="instance", KEY_REMOTE_VIEWS="remote_views", KEY_ERROR="error";
     /** Host -> add-on: subscribe to one visible widget; replyTo receives frames. */
     public static final int SUBSCRIBE=1;
