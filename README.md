@@ -4,6 +4,8 @@
 
 기본 미디어·시계 위젯과 전화 수신 화면을 제공하며, 설정에서 사용할 위젯과 순서를 정할 수 있습니다. 미디어 위젯은 차량의 화이트·블랙 모드에 맞춰 소스, 앨범 표지와 재생 정보를 표시합니다.
 
+**택시미터기는 별도 설치 앱입니다.** 설치한 뒤 분할화면 커스텀 설정에서 택시미터기 위젯을 활성화해 주세요. [택시미터기 다운로드 및 설치 안내](https://github.com/neev-c5g/taximeter-5w)
+
 - [NEMESIS USB 설치 ZIP](custom-split-main-1.0.2-nemesis.zip)
 - [NEMESIS 패키지 ZIP](custom-split-main-1.0.2-nemesis-package.zip)
 - [파일 무결성 SHA-256](SHA256SUMS)
