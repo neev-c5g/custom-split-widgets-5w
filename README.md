@@ -16,19 +16,14 @@ HMG-API 1.0.2 이상이 필요합니다. USB 설치 ZIP은 압축을 풀어 USB�
 
 ## 화면 미리보기
 
-아래 화면은 분할화면 커스텀과 ccNC 테마 하단바를 함께 표시한 웹 시뮬레이션입니다. 지도 선택 장면에는 ccNC 테마가 표시하는 목적지 설정·위치 저장 등의 버튼이 보입니다.
+같은 시뮬레이션에서 화이트·블랙 모드로 캡처했습니다. 도로와 지명, 통화 상대는 가상입니다. 일반 위젯 세 개를 넘길 때만 위치 점이 표시됩니다. 전화가 들어오면 통화 화면으로 전환됩니다.
 
-![화이트와 블랙 테마의 미디어 위젯과 지도 선택 화면](docs/screens/preview.gif)
+![화면 전환](docs/screens/preview.gif)
 
 | 화면 | 화이트 | 블랙 |
 | --- | --- | --- |
-| 미디어 위젯 | ![화이트 미디어](docs/screens/white.png) | ![블랙 미디어](docs/screens/black.png) |
-| 지도 선택 버튼 | ![화이트 지도 선택](docs/screens/white-map.png) | ![블랙 지도 선택](docs/screens/black-map.png) |
-
-지도와 지명은 가상으로 구성했습니다. 시계와 통화는 화면 예시이며, 택시미터기는 별도 앱의 실차 위젯 캡처입니다.
-
-![시계](docs/screens/clock.png)
-
-| 택시미터기 | 통화 중 예시 |
-| --- | --- |
-| ![운행 화면](docs/screens/taximeter.png) | ![가상 연락처](docs/screens/call.png) |
+| 시계 | ![화이트](docs/screens/white-clock.png) | ![블랙](docs/screens/black-clock.png) |
+| 택시미터기 · 별도 앱 | ![화이트](docs/screens/white-taxi.png) | ![블랙](docs/screens/black-taxi.png) |
+| 미디어 | ![화이트](docs/screens/white.png) | ![블랙](docs/screens/black.png) |
+| 통화 중 · 가상 연락처 | ![화이트](docs/screens/white-phone.png) | ![블랙](docs/screens/black-phone.png) |
+| 지도 선택 · ccNC 테마 연동 | ![화이트](docs/screens/white-map.png) | ![블랙](docs/screens/black-map.png) |
