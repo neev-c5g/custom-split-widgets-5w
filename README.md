@@ -16,14 +16,16 @@ HMG-API 1.0.2 이상이 필요합니다. USB 설치 ZIP은 압축을 풀어 USB�
 
 ## 화면 미리보기
 
-같은 시뮬레이션에서 화이트·블랙 모드로 캡처했습니다. 도로와 지명, 통화 상대는 가상입니다. 일반 위젯 세 개를 넘길 때만 위치 점이 표시됩니다. 전화가 들어오면 통화 화면으로 전환됩니다.
+아이오닉 5 Gen5W 화면을 기준으로 만든 시뮬레이션입니다. 패널 모음은 왼쪽부터 시계, 택시미터기(별도 앱), 미디어, 통화 중, 지도 선택 상태 순입니다. 지도 선택 버튼은 하단바에 있어 마지막 패널에는 미디어가 보입니다.
 
-![화면 전환](docs/screens/preview.gif)
+**화이트 테마 · 시계 전체 화면**
 
-| 화면 | 화이트 | 블랙 |
-| --- | --- | --- |
-| 시계 | ![화이트](docs/screens/white-clock.png) | ![블랙](docs/screens/black-clock.png) |
-| 택시미터기 · 별도 앱 | ![화이트](docs/screens/white-taxi.png) | ![블랙](docs/screens/black-taxi.png) |
-| 미디어 | ![화이트](docs/screens/white.png) | ![블랙](docs/screens/black.png) |
-| 통화 중 · 가상 연락처 | ![화이트](docs/screens/white-phone.png) | ![블랙](docs/screens/black-phone.png) |
-| 지도 선택 · ccNC 테마 연동 | ![화이트](docs/screens/white-map.png) | ![블랙](docs/screens/black-map.png) |
+![화이트 테마 · 시계 전체 화면](docs/screens/v1.0.2/clock-white.png)
+
+**블랙 테마 · 미디어 전체 화면**
+
+![블랙 테마 · 미디어 전체 화면](docs/screens/v1.0.2/media-black.png)
+
+**분할화면 패널 10장 · 위쪽 화이트, 아래쪽 블랙**
+
+![분할화면 패널 10장 · 위쪽 화이트, 아래쪽 블랙](docs/screens/v1.0.2/panels-10.jpg)
