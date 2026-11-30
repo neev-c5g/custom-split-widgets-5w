@@ -24,3 +24,11 @@ HMG-API 1.0.2 이상이 필요합니다. USB 설치 ZIP은 압축을 풀어 USB�
 | --- | --- | --- |
 | 미디어 위젯 | ![화이트 미디어](docs/screens/white.png) | ![블랙 미디어](docs/screens/black.png) |
 | 지도 선택 버튼 | ![화이트 지도 선택](docs/screens/white-map.png) | ![블랙 지도 선택](docs/screens/black-map.png) |
+
+지도와 지명은 가상으로 구성했습니다. 시계와 통화는 화면 예시이며, 택시미터기는 별도 앱의 실차 위젯 캡처입니다.
+
+![시계](docs/screens/clock.png)
+
+| 택시미터기 | 통화 중 예시 |
+| --- | --- |
+| ![운행 화면](docs/screens/taximeter.png) | ![가상 연락처](docs/screens/call.png) |
