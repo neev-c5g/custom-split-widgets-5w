@@ -21,10 +21,84 @@ public final class PanelConfigProvider extends ContentProvider {
     public static final Uri URI = Uri.parse("content://" + AUTHORITY);
     private static long closeAt, themeBarAt, themePreparingAt, themeVisibleAt;
     private static final kr.blackr.split.core.PhoneBridgeState phoneBridge=new kr.blackr.split.core.PhoneBridgeState();
+    private static final kr.blackr.split.core.ClimateBridgeState climateBridge=new kr.blackr.split.core.ClimateBridgeState();
+    private static android.os.ResultReceiver pickerHost;
+    private static long pickerHostAt;
     @Override public boolean onCreate() { return true; }
     @Override public Bundle call(String method, String arg, Bundle extras) {
         int caller = Binder.getCallingUid();
         SharedPreferences prefs = getContext().getSharedPreferences("split-widgets", 0);
+        if ("apps_picker_host".equals(method)) {
+            int navUid;
+            try { navUid=getContext().getPackageManager().getApplicationInfo("com.mnsoft.navi",0).uid; }
+            catch(PackageManager.NameNotFoundException missing){return new Bundle();}
+            if(caller!=navUid)throw new SecurityException("navigation only");
+            Bundle response=new Bundle();
+            synchronized(PanelConfigProvider.class){
+                if(SystemClock.elapsedRealtime()-pickerHostAt<=2500)response.putParcelable("host",pickerHost);
+            }
+            return response;
+        }
+        if("climate_display".equals(method)) {
+            boolean climate=false;
+            try { climate=getContext().getPackageManager().getApplicationInfo("com.hkmc.telematics.service.apps.climate",0).uid==caller; }
+            catch(PackageManager.NameNotFoundException ignored) { }
+            if(!climate&&caller!=Process.SYSTEM_UID&&caller!=Process.myUid())throw new SecurityException("climate only");
+            String mode=prefs.getString("climate-display","stock");
+            if(!"stock".equals(mode)&&!"popup".equals(mode)&&!"split".equals(mode))mode="stock";
+            Bundle out=new Bundle();out.putString("mode",mode);
+            out.putBoolean("page",prefs.getBoolean("climate-page",false));
+            return out;
+        }
+        if(method!=null&&method.startsWith("climate_bridge_")) {
+            boolean climate=false;
+            try { climate=getContext().getPackageManager().getApplicationInfo("com.hkmc.telematics.service.apps.climate",0).uid==caller; }
+            catch(PackageManager.NameNotFoundException ignored) { }
+            long now=SystemClock.elapsedRealtime();Bundle out=new Bundle();
+            synchronized(climateBridge) {
+                if("climate_bridge_publish".equals(method)) {
+                    if(!climate)throw new SecurityException("climate only");
+                    long session=extras==null?0:extras.getLong("session",0);
+                    climateBridge.publish(now,session,extras==null?null:extras.getIntArray("state"));
+                    out.putInt("command",climateBridge.take(now,session));
+                    return out;
+                }
+                if("climate_bridge_retire".equals(method)) {
+                    if(!climate)throw new SecurityException("climate only");
+                    climateBridge.retire(extras==null?0:extras.getLong("session",0));
+                    return out;
+                }
+                if("climate_bridge_open".equals(method)||"climate_bridge_close".equals(method)||"climate_bridge_panel_status".equals(method)) {
+                    if(!climate)throw new SecurityException("climate only");
+                    long request=extras==null?0:extras.getLong("request",0);
+                    if("climate_bridge_open".equals(method)){
+                        if("split".equals(prefs.getString("climate-display","stock"))&&prefs.getBoolean("panel-active",false))request=climateBridge.openPanel(now);
+                        else request=0;
+                        out.putLong("request",request);
+                    }else if("climate_bridge_close".equals(method))climateBridge.closePanel(request);
+                    out.putBoolean("shown",climateBridge.panelShown(now,request));
+                    out.putBoolean("closed",climateBridge.panelClosed(request));
+                    return out;
+                }
+                if(caller!=Process.SYSTEM_UID)throw new SecurityException("split only");
+                if("climate_bridge_host".equals(method)) {
+                    climateBridge.host(now,extras!=null&&extras.getBoolean("available",false),extras==null?0:extras.getLong("shown",0));
+                    out.putLong("request",climateBridge.panelRequest(now));
+                    out.putBoolean("wanted",climateBridge.panelWanted(now));
+                    return out;
+                }
+                if("climate_bridge_state".equals(method)) {
+                    out.putLong("session",climateBridge.session(now));
+                    out.putIntArray("state",climateBridge.snapshot(now));
+                    return out;
+                }
+                if("climate_bridge_command".equals(method)) {
+                    out.putLong("sequence",climateBridge.enqueue(now,extras==null?0:extras.getLong("session",0),extras==null?0:extras.getInt("action",0)));
+                    return out;
+                }
+            }
+            throw new IllegalArgumentException("unknown climate bridge method");
+        }
         if(method!=null&&method.startsWith("phone_bridge_")){
             boolean phone=false;try{phone=getContext().getPackageManager().getApplicationInfo("com.hkmc.bluetooth",0).uid==caller;}catch(PackageManager.NameNotFoundException ignored){}
             boolean split=caller==Process.SYSTEM_UID;long now=SystemClock.elapsedRealtime();Bundle out=new Bundle();
@@ -63,6 +137,15 @@ public final class PanelConfigProvider extends ContentProvider {
             return new Bundle();
         }
         if (caller != Process.SYSTEM_UID && caller != Process.myUid()) throw new SecurityException("system only");
+        if ("apps_picker_register".equals(method)) {
+            if(caller!=Process.SYSTEM_UID)throw new SecurityException("system only");
+            android.os.ResultReceiver host=extras==null?null:(android.os.ResultReceiver)extras.getParcelable("apps_host");
+            synchronized(PanelConfigProvider.class){
+                pickerHost=host;
+                pickerHostAt=SystemClock.elapsedRealtime();
+            }
+            return new Bundle();
+        }
         if (!"snapshot".equals(method)) throw new IllegalArgumentException("unknown method");
         BuiltinDefaults.ensure(prefs);
         Set<String> enabled = prefs.getStringSet("enabled", new HashSet<String>());
@@ -72,10 +155,12 @@ public final class PanelConfigProvider extends ContentProvider {
         }
         Bundle result = new Bundle();
         result.putBoolean("active", prefs.getBoolean("panel-active", false));
+        result.putBoolean("rounded_panel",prefs.getBoolean("rounded-panel",true));
         result.putBoolean("show_stock_button",prefs.getBoolean("show-stock-button",true));
         result.putString("theme", prefs.getString("theme", "dark"));
         boolean page = MediaOptions.page(prefs), keepBar = MediaOptions.keepBar(prefs);
         result.putBoolean("media_page_enabled", page);
+        result.putBoolean("climate_page_enabled", prefs.getBoolean("climate-page",false));
         result.putBoolean("keep_bottom_bar", keepBar);
         result.putString("media_mode", page ? "page" : keepBar ? "bottom" : "off");
         result.putStringArrayList("selected", selected);

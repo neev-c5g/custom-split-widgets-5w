@@ -42,13 +42,35 @@ public final class AddonPager {
     public void setVisible(boolean visible){if(this.visible==visible)return;this.visible=visible;if(visible){retries=0;show();}else closeSession();}
     public boolean move(int delta){
         if(!visible||index<0||delta==0)return false;int next=index+(delta<0?-1:1);
-        if(next<0||next>=pageCount())return false;closeSession();retries=0;index=next;show();return true;
+        if(next<0||next>=pageCount())return false;
+        retries=0;
+        index=next;
+        show();
+        int height=host.getHeight();
+        if(height>0){
+            host.setTranslationY(delta>0 ? height : -height);
+            host.animate().translationY(0f).setDuration(220).start();
+        }
+        return true;
     }
     /** Select a built-in page without changing the selected add-ons or their order. */
     public boolean selectExtraPage(View page){
         int extra=extraPages.indexOf(page);if(!visible||extra<0)return false;
         int next=pages.size()+extra;if(next==index)return true;
         closeSession();retries=0;index=next;show();return true;
+    }
+    private String pageKey(int position){
+        if(position<pages.size())return "addon:"+pages.get(position).key();
+        Object tag=extraPages.get(position-pages.size()).getTag();
+        return tag instanceof String?"builtin:"+tag:null;
+    }
+    public String selectedKey(){return index<0?null:pageKey(index);}
+    public void restoreSelection(String key){
+        if(key==null)return;
+        for(int i=0;i<pageCount();i++)if(key.equals(pageKey(i))){
+            if(i!=index){index=i;if(visible)show();}
+            return;
+        }
     }
     private void show(){
         closeSession();
@@ -70,6 +92,6 @@ public final class AddonPager {
         ui.postDelayed(retry,delay);
     }
     private void cancelRetry(){if(retry!=null){ui.removeCallbacks(retry);retry=null;}}
-    private void closeSession(){generation++;cancelRetry();if(session!=null){session.close();session=null;}else host.removeAllViews();}
+    private void closeSession(){host.animate().cancel();host.setTranslationY(0f);generation++;cancelRetry();if(session!=null){session.close();session=null;}else host.removeAllViews();}
     public void close(){visible=false;closeSession();}
 }

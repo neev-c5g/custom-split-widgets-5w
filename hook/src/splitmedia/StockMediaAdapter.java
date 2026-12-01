@@ -7,9 +7,11 @@ import java.util.Locale;
 /** Read-only adapter. Callers must verify origin and use a reliable current source mode. */
 public final class StockMediaAdapter {
     private boolean stockPlaybackKnown;
+    private String streamingTitle;
     private final MediaState state = new MediaState();
     public MediaSnapshot reset(int currentMode) {
         stockPlaybackKnown=false;
+        streamingTitle=null;
         return state.reset(currentMode);
     }
     /** Call from the stock status callback only after its origin has been checked. */
@@ -42,17 +44,26 @@ public final class StockMediaAdapter {
                 if(v==1)playing=MediaSnapshot.Playback.PLAYING;
                 else if(v==0 || (currentMode==115&&v==2))playing=MediaSnapshot.Playback.PAUSED;
             }
-            hasPlayback=hasPlayback && playing!=MediaSnapshot.Playback.UNKNOWN;
-            if(hasPlayback && (currentMode==131 || currentMode==132)) stockPlaybackKnown=true;
+            if(currentMode==131 || currentMode==132) {
+                if(hasTitle)track(title);
+                if(hasPlayback)stockPlaybackKnown=playing!=MediaSnapshot.Playback.UNKNOWN;
+            }
             boolean pos=!radio&&b.containsKey("audio_current_time"), dur=!radio&&b.containsKey("audio_total_time");
             return state.update(currentMode,hasTitle,title,hasArtist,artist,hasPlayback,playing,
                     pos,number(b,"audio_current_time"),dur,number(b,"audio_total_time"));
         } catch(RuntimeException ignored){return null;}
     }
     public MediaSnapshot streaming(int mode,String title,String artist,int playing,long position,long duration) {
+        if((mode==131 || mode==132) && title!=null && !title.isEmpty())track(title);
         return state.update(mode,title!=null&&!title.isEmpty(),title,artist!=null&&!artist.isEmpty(),artist,
                 !stockPlaybackKnown && (playing==0||playing==1),playing==1?MediaSnapshot.Playback.PLAYING:MediaSnapshot.Playback.PAUSED,
                 position>=0,position,duration>0,duration);
+    }
+    private void track(String title){
+        if(streamingTitle==null ? title!=null : !streamingTitle.equals(title)){
+            streamingTitle=title;
+            stockPlaybackKnown=false;
+        }
     }
     private static String string(Bundle b,String key){Object x=b.get(key);return x instanceof String?(String)x:null;}
     private static long number(Bundle b,String key){Object x=b.get(key);return x instanceof Number?((Number)x).longValue():-1;}

@@ -8,7 +8,7 @@ import splitmedia.MediaSnapshot;
 import splitmedia.StockBluetoothFeed;
 /** Single feed per process; only active while selected and known to be on Bluetooth. */
 public final class BluetoothMediaController {
- public interface Listener {void onMedia(MediaSnapshot value);void onArtwork(String title,byte[] data);void onBluetoothArtwork(String title,android.graphics.Bitmap image);void onUnavailable();void onSourceMode(int mode);}
+ public interface Listener {void onMedia(MediaSnapshot value);void onArtwork(String title,byte[] data);void onBluetoothArtwork(String title,android.graphics.Bitmap image);void onUnavailable();void onSourceMode(int mode,boolean avOff);}
  private final Context context;private final Handler ui;private final Listener listener;private final HandlerThread thread;private final Handler worker;
  private final StockBluetoothFeed feed;private volatile int mode=-1;private volatile long sampled=-1;private volatile Boolean disabled;private volatile boolean selected;private boolean running;private long generation,lastCommand;
  private final StockMetadataFeed metadata;
@@ -25,8 +25,10 @@ public final class BluetoothMediaController {
  public void start(){if(selected)return;selected=true;generation++;ui.post(watchdog);poll();}
  private void poll(){if(!selected)return;final long token=generation;worker.post(new Runnable(){public void run(){final StockMediaMode.Sample sample=StockMediaMode.read(context);final long when=SystemClock.elapsedRealtime();ui.post(new Runnable(){public void run(){
   if(!selected||token!=generation)return;mode=sample.mode;disabled=sample.disabled;sampled=when;
-  int displayMode=!Boolean.TRUE.equals(disabled) && SystemClock.elapsedRealtime()-sampled<=2500 ? mode : -1;
-  metadata.select(displayMode,sampled);listener.onSourceMode(displayMode);
+  boolean fresh=SystemClock.elapsedRealtime()-sampled<=2500;
+  boolean avOff=fresh && Boolean.TRUE.equals(disabled);
+  int displayMode=fresh && !avOff ? mode : -1;
+  metadata.select(displayMode,sampled);listener.onSourceMode(displayMode,avOff);
   boolean want=FeedLifecycle.shouldRun(true,mode,disabled,SystemClock.elapsedRealtime(),sampled);
   String diagnostic="mode="+mode+" avDisabled="+disabled+" selected="+selected+" shouldRun="+want;if(!diagnostic.equals(lastDiagnostic)){lastDiagnostic=diagnostic;android.util.Log.i("CustomSplitMedia",diagnostic);}
   if(want&&!running){running=feed.start(context.getClassLoader());android.util.Log.i("CustomSplitMedia","feed_started="+running);if(!running)listener.onUnavailable();else try{android.content.Intent request=new android.content.Intent("com.hkmc.request.widgetupdate");request.setPackage("com.daudio.av.app.btaudio.ui");context.sendBroadcast(request);}catch(RuntimeException ignored){}}
@@ -35,8 +37,8 @@ public final class BluetoothMediaController {
   ui.postDelayed(next,1000);
  }});}});}
  private final Runnable next=new Runnable(){public void run(){poll();}};
- private final Runnable watchdog=new Runnable(){public void run(){if(!selected)return;if(sampled<0||SystemClock.elapsedRealtime()-sampled>2500){metadata.select(-1,0);listener.onSourceMode(-1);}if(running&&!FeedLifecycle.shouldRun(true,mode,disabled,SystemClock.elapsedRealtime(),sampled)){feed.stop();running=false;mode=-1;disabled=null;listener.onUnavailable();}ui.postDelayed(this,500);}};
- public void stop(){if(!selected&&!running)return;selected=false;callbackTitle=null;generation++;ui.removeCallbacks(next);ui.removeCallbacks(watchdog);feed.stop();running=false;mode=-1;disabled=null;sampled=-1;metadata.select(-1,0);listener.onSourceMode(-1);listener.onUnavailable();}
+ private final Runnable watchdog=new Runnable(){public void run(){if(!selected)return;if(sampled<0||SystemClock.elapsedRealtime()-sampled>2500){metadata.select(-1,0);listener.onSourceMode(-1,false);}if(running&&!FeedLifecycle.shouldRun(true,mode,disabled,SystemClock.elapsedRealtime(),sampled)){feed.stop();running=false;mode=-1;disabled=null;listener.onUnavailable();}ui.postDelayed(this,500);}};
+ public void stop(){if(!selected&&!running)return;selected=false;callbackTitle=null;generation++;ui.removeCallbacks(next);ui.removeCallbacks(watchdog);feed.stop();running=false;mode=-1;disabled=null;sampled=-1;metadata.select(-1,0);listener.onSourceMode(-1,false);listener.onUnavailable();}
  private boolean current() {
   long age=SystemClock.elapsedRealtime()-sampled;
   return selected && sampled>=0 && age>=0 && age<=2500 && !Boolean.TRUE.equals(disabled);
