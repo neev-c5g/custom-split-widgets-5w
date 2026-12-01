@@ -31,12 +31,92 @@ import kr.blackr.split.addons.PageSwipeFrame;
 public final class StockPanelEntry extends ModEntry {
     private static final Uri CONFIG = Uri.parse("content://kr.blackr.customsplit.config");
     private Handler ui;
+    private android.os.ResultReceiver pickerHost;
+    private android.app.Dialog appsDialog;
+
+    private boolean canShowApps() {
+        return parent!=null && cover.attached() && !cover.showingStock() && active && mod!=null && mod.enabled()
+                && !warmerShowing && climateRequest==0 && callGuard!=null && !callGuard.stockRequired()
+                && Boolean.TRUE.equals(navigationForeground)
+                && phoneState.kind!=kr.blackr.split.core.PhoneState.Kind.INCOMING
+                && phoneState.kind!=kr.blackr.split.core.PhoneState.Kind.ACTIVE;
+    }
+    private void dismissApps(){
+        if(appsDialog!=null){appsDialog.dismiss();appsDialog=null;}
+    }
+    private void openApps(Bundle request){
+        if(request==null)return;
+        android.os.ResultReceiver reply=request.getParcelable("reply");
+        if(reply==null)return;
+        ArrayList<String> labels=request.getStringArrayList("labels"),keys=request.getStringArrayList("keys");
+        if(warmerShowing || climateRequest!=0 || (callGuard!=null && callGuard.stockRequired())
+                || phoneState.kind==kr.blackr.split.core.PhoneState.Kind.INCOMING
+                || phoneState.kind==kr.blackr.split.core.PhoneState.Kind.ACTIVE){
+            reply.send(2,null);return;
+        }
+        if(!canShowApps() || labels==null || keys==null || labels.isEmpty() || labels.size()!=keys.size()
+                || SystemClock.elapsedRealtime()>=request.getLong("deadline",0)){
+            reply.send(0,null);return;
+        }
+        dismissApps();
+        try {
+            final boolean[] rejected={false}, presented={false};
+            final android.app.Dialog opened=dev.neev.ccnc_media.AppSlotSheet.show(context,parent,request.getBoolean("light"),
+                    request.getString("heading"),labels,keys,index->{
+                        if(!rejected[0]){
+                            Bundle result=new Bundle();result.putInt("index",index);reply.send(2,result);
+                        }
+                    });
+            appsDialog=opened;
+            final android.view.Window window=opened.getWindow();
+            final View decor=window.getDecorView();
+            final android.util.DisplayMetrics screen=new android.util.DisplayMetrics();
+            ((WindowManager)context.getSystemService(Context.WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(screen);
+            decor.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
+                private boolean adjusted;
+                public boolean onPreDraw(){
+                    if(!opened.isShowing())return true;
+                    int[] location=new int[2];decor.getLocationOnScreen(location);
+                    int dx=(screen.widthPixels-decor.getWidth())/2-location[0];
+                    int dy=(screen.heightPixels-decor.getHeight())/2-location[1];
+                    boolean timely=SystemClock.elapsedRealtime()<request.getLong("deadline",0);
+                    if(timely && !adjusted && (Math.abs(dx)>1 || Math.abs(dy)>1)){
+                        adjusted=true;
+                        android.view.WindowManager.LayoutParams lp=window.getAttributes();
+                        lp.x+=dx;lp.y+=dy;window.setAttributes(lp);
+                        return false;
+                    }
+                    decor.getViewTreeObserver().removeOnPreDrawListener(this);
+                    if(!timely || decor.getWidth()!=Math.min(screen.widthPixels-48,920)
+                            || Math.abs(dx)>1 || Math.abs(dy)>1){
+                        rejected[0]=true;opened.dismiss();reply.send(0,null);return false;
+                    }
+                    presented[0]=true;reply.send(1,null);return true;
+                }
+            });
+            ui.postAtTime(()->{
+                if(appsDialog==opened && opened.isShowing() && !presented[0]){
+                    rejected[0]=true;opened.dismiss();reply.send(0,null);
+                }
+            },SystemClock.uptimeMillis()+2000);
+        }catch(RuntimeException unavailable){reply.send(0,null);}
+    }
     private final StockPanelCover cover = new StockPanelCover();
     private HandlerThread workerThread;
     private Handler worker;
     private Context context;
     private ModContext mod;
-    private boolean active, lightTheme, mediaBottom, mediaPage, mediaPageVisible, showStockButton=true;
+    private boolean active, lightTheme, mediaBottom, mediaPage, climatePage, mediaPageVisible, showStockButton=true;
+    private kr.blackr.split.climate.ClimateCard climateCard;
+    private kr.blackr.split.climate.ClimateCard climatePopupCard;
+    private kr.blackr.split.phone.PhonePanelOverlay climateOverlay;
+    private volatile long climateSession;
+    private volatile long climateEpoch;
+    private volatile boolean climateHostReady;
+    private volatile long climateShownRequest;
+    private long climateRequest;
+    private long lastClimateRequest, lastClimateSession;
+    private boolean climateOpenedPanel;
     private void refreshMediaActions(){
         if(mediaCard!=null && mediaController!=null)
             mediaCard.setAvailable(mediaController.canOpen(),mediaController.canSkip(),mediaController.canToggle());
@@ -62,6 +142,7 @@ public final class StockPanelEntry extends ModEntry {
     private final kr.blackr.split.core.PanelAutoClosePolicy closePolicy=new kr.blackr.split.core.PanelAutoClosePolicy();
     private boolean bootStateReady, isNewBoot;
     private Boolean navigationForeground;
+    private boolean warmerShowing;
     private PanelHeightLease heightLease;
     private View reservedRoot;
     private volatile boolean geometrySafe, geometryPreparing;
@@ -77,9 +158,27 @@ public final class StockPanelEntry extends ModEntry {
         Bundle snapshot = null;
         try { snapshot = context.getContentResolver().call(CONFIG, "snapshot", null, null); }
         catch (RuntimeException ignored) { }
+        try {
+            Bundle host=new Bundle();
+            host.putParcelable("apps_host",pickerHost);
+            context.getContentResolver().call(CONFIG,"apps_picker_register",null,host);
+        } catch(RuntimeException ignored) { }
         final Bundle result = snapshot;
+        Bundle climateSnapshot=null;
+        try { climateSnapshot=context.getContentResolver().call(CONFIG,"climate_bridge_state",null,null); }
+        catch(RuntimeException ignored) { }
+        final Bundle receivedClimate=climateSnapshot;
+        Bundle climateHost=null;
+        try {Bundle beat=new Bundle();beat.putBoolean("available",climateHostReady);beat.putLong("shown",climateShownRequest);
+            climateHost=context.getContentResolver().call(CONFIG,"climate_bridge_host",null,beat);}
+        catch(RuntimeException ignored) { }
+        final Bundle receivedClimateHost=climateHost;
         final boolean themePresent = splitbar.ThemeModStatusReader.read()==splitbar.ThemeModStatusReader.State.ENABLED;
-        final Boolean navForeground=readNavigationForeground();
+        final android.content.ComponentName top = readForegroundActivity();
+        final boolean warmer = top != null && "com.hkmc.telematics.service.apps.climate".equals(top.getPackageName())
+                && "com.hkmc.telematics.service.apps.climate.activities.SeatHeatVentPopup".equals(top.getClassName());
+        final Boolean navForeground = top == null || warmer || "com.android.systemui".equals(top.getPackageName())
+                ? null : Boolean.valueOf("com.mnsoft.navi".equals(top.getPackageName()));
         final Boolean newBoot=readNewBoot();
         int currentPhoneCaps=0,currentPrivacy=-1;long currentPhoneSession=0;String currentCaller="";
         try{Bundle beat=new Bundle();beat.putBoolean("ready",phonePanelReady);beat.putBoolean("willing",phoneHostWilling);beat.putLong("session",phoneSession);Bundle phone=context.getContentResolver().call(CONFIG,"phone_bridge_panel",null,beat);if(phone!=null){currentPhoneCaps=phone.getInt("capabilities",0);currentCaller=phone.getString("caller","");currentPrivacy=phone.getInt("privacy",-1);currentPhoneSession=phone.getLong("session",0);}}catch(RuntimeException ignored){}
@@ -91,15 +190,20 @@ public final class StockPanelEntry extends ModEntry {
         try { Bundle beat=new Bundle();beat.putBoolean("active",geometrySafe);beat.putBoolean("preparing",geometryPreparing);context.getContentResolver().call(CONFIG,"theme_bar_heartbeat",null,beat);Bundle state=context.getContentResolver().call(CONFIG,"theme_bar_state",null,null);observedVisible=state!=null&&state.getBoolean("active",false)&&state.getBoolean("visible",false); } catch(RuntimeException ignored) { }
         final boolean barVisible=observedVisible;
         ui.post(new Runnable() { public void run() {
-            themeEnabled=themePresent;themeBarVisible=barVisible;navigationForeground=navForeground;phoneCapabilities=receivedPhoneCaps;displayedCaller=receivedCaller;phonePrivacy=receivedPrivacy;phoneSession=receivedSession;renderPhone();
+            warmerShowing=warmer;themeEnabled=themePresent;themeBarVisible=barVisible;navigationForeground=navForeground;phoneCapabilities=receivedPhoneCaps;displayedCaller=receivedCaller;phonePrivacy=receivedPrivacy;phoneSession=receivedSession;renderPhone();
+            climateSession=receivedClimate==null?0:receivedClimate.getLong("session",0);
+            if(climateCard!=null)climateCard.render(receivedClimate==null?null:receivedClimate.getIntArray("state"));
+            if(climatePopupCard!=null)climatePopupCard.render(receivedClimate==null?null:receivedClimate.getIntArray("state"));
             if(!bootStateReady && newBoot!=null){bootStateReady=true;isNewBoot=newBoot.booleanValue();}
             if (result == null) { active = false; keys.clear(); }
             else {
                 active = result.getBoolean("active", false);
                 boolean nextLight=(context.getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)==android.content.res.Configuration.UI_MODE_NIGHT_NO;
                 String mediaMode=result.getString("media_mode","off");boolean nextMedia=result.getBoolean("keep_bottom_bar","bottom".equals(mediaMode)), nextPage=result.getBoolean("media_page_enabled","page".equals(mediaMode));
+                boolean nextClimate=result.getBoolean("climate_page_enabled",false);
+                cover.setRounded(result.getBoolean("rounded_panel",true));
                 boolean nextStockButton=result.getBoolean("show_stock_button",true);
-                if(nextLight!=lightTheme || nextMedia!=mediaBottom || nextPage!=mediaPage || nextStockButton!=showStockButton){lightTheme=nextLight;mediaBottom=nextMedia;mediaPage=nextPage;showStockButton=nextStockButton;detach();}
+                if(nextLight!=lightTheme || nextMedia!=mediaBottom || nextPage!=mediaPage || nextClimate!=climatePage || nextStockButton!=showStockButton){lightTheme=nextLight;mediaBottom=nextMedia;mediaPage=nextPage;climatePage=nextClimate;showStockButton=nextStockButton;detach();}
                 ArrayList<String> next = result.getStringArrayList("selected");
                 keys = next == null ? new ArrayList<String>() : next;
                 long now=SystemClock.elapsedRealtime();lastConfig=now;
@@ -109,33 +213,58 @@ public final class StockPanelEntry extends ModEntry {
                     if(Settings.System.getInt(context.getContentResolver(),"split_screen_status",-1)==1)stockClose();
                 }
             }
+            long requestedClimate=receivedClimateHost==null?0:receivedClimateHost.getLong("request",0);
+            boolean wanted=receivedClimateHost!=null&&receivedClimateHost.getBoolean("wanted",false);
+            int splitState=Settings.System.getInt(context.getContentResolver(),"split_screen_status",-1);
+            if(wanted && climateHostReady && climateSession>0 && (splitState==0||splitState==1)
+                    && requestedClimate>0 && (requestedClimate!=lastClimateRequest||climateSession!=lastClimateSession)){
+                lastClimateSession=climateSession;
+                lastClimateRequest=requestedClimate;
+                climateRequest=requestedClimate;
+                if(climatePopupCard!=null){climatePopupCard.animate().cancel();climatePopupCard.setTranslationX(0);}
+                if(splitState==0 && stockClose())climateOpenedPanel=true;
+            }else if(!wanted&&climateRequest!=0&&(requestedClimate==0||requestedClimate==climateRequest)){closeClimatePopup(true);}
         }});
         if (worker != null) worker.postDelayed(this, 1000);
     }};
     private final Runnable scan = new Runnable() { public void run() {
         try {
+            if(appsDialog!=null && (!appsDialog.isShowing() || !canShowApps()))dismissApps();
             phoneHostWilling=mod!=null&&mod.enabled()&&active&&callGuard!=null&&phoneFeedReady&&SystemClock.elapsedRealtime()-lastConfig<=3500;
             boolean incoming=phoneState.kind==kr.blackr.split.core.PhoneState.Kind.INCOMING && (phoneCapabilities&3)==3;
             boolean activePhone=phoneState.kind==kr.blackr.split.core.PhoneState.Kind.ACTIVE&&phoneEndControl!=null&&phoneEndControl.canEnd();
+            climateHostReady=mod!=null&&mod.enabled()&&active&&callGuard!=null&&!incoming&&!activePhone
+                    &&!callGuard.stockRequired()&&climateSession>0&&SystemClock.elapsedRealtime()-lastConfig<=3500;
             if (mod == null || !mod.enabled() || !active || callGuard == null || (callGuard.stockRequired()&&!incoming&&!activePhone) || SystemClock.elapsedRealtime()-lastConfig > 3500) {
                 detach();
             } else {
                 View root = window("com.mobis.splitscreen.right", 2045);
                 int state = Settings.System.getInt(context.getContentResolver(), "split_screen_status", -1);
                 if(incoming&&state==0&&SystemClock.elapsedRealtime()-phoneOpenAttempt>2500){phoneOpenAttempt=SystemClock.elapsedRealtime();stockClose();}
-                if(state>=0&&!incoming&&!activePhone){boolean open=state==1;boolean close=(bootStateReady&&closePolicy.onBoot(isNewBoot,open,false)) || closePolicy.onForeground(navigationForeground,open,false);if(close){stockClose();detach();ui.postDelayed(this,250);return;}}
+                if(state>=0&&!incoming&&!activePhone&&climateRequest==0){boolean open=state==1;boolean close=(bootStateReady&&closePolicy.onBoot(isNewBoot,open,false)) || closePolicy.onForeground(navigationForeground,open,false);if(close){stockClose();detach();ui.postDelayed(this,250);return;}}
                 int id = root == null ? 0 : root.getResources().getIdentifier("main_view", "id", "com.mobis.splitscreen.right");
                 View candidate = id == 0 ? null : root.findViewById(id);
                 if (state != 1 || root == null || !root.isShown() || !(candidate instanceof FrameLayout)
                         || !candidate.isShown() || candidate.getWidth() <= 0 || candidate.getHeight() <= 0) detach();
                 else {
                     if (candidate != parent || !cover.attached()) { detach(); attach((FrameLayout) candidate); }
+                    if((incoming||activePhone)&&climateRequest!=0)closeClimatePopup(false);
                     if(phoneOverlay!=null){if((incoming||activePhone)&&!cover.showingStock()){phoneOverlay.show();renderPhone();}else if(!incoming&&!activePhone)phoneOverlay.hide();}
-                    boolean displayingPhone=phoneOverlay!=null&&phoneOverlay.isShowing();if(indicator!=null)indicator.setVisibility(displayingPhone?View.GONE:View.VISIBLE);if(stockButton!=null)stockButton.setVisibility(displayingPhone?View.GONE:View.VISIBLE);if(displayingPhone){if(title!=null)title.setVisibility(View.GONE);if(status!=null)status.setVisibility(View.GONE);}
+                    boolean displayingPhone=phoneOverlay!=null&&phoneOverlay.isShowing();
+                    if(!displayingPhone&&climateRequest!=0&&climateOverlay!=null&&!cover.showingStock()){
+                        boolean alreadyShowing=climateOverlay.isShowing();
+                        if(climateOverlay.show()){
+                            climateShownRequest=climateRequest;
+                            if(!alreadyShowing){climatePopupCard.setTranslationX(candidate.getWidth());climatePopupCard.animate().translationX(0).setDuration(280).start();}
+                        }
+                    }
+                    boolean displayingClimate=climateOverlay!=null&&climateOverlay.isShowing();
+                    if(indicator!=null)indicator.setVisibility(displayingPhone||displayingClimate?View.GONE:View.VISIBLE);if(stockButton!=null)stockButton.setVisibility(displayingPhone||displayingClimate?View.GONE:View.VISIBLE);if(displayingPhone||displayingClimate){if(title!=null)title.setVisibility(View.GONE);if(status!=null)status.setVisibility(View.GONE);}
                     boolean nextPhoneReady=incoming&&phoneOverlay!=null&&phoneOverlay.isShowing()&&candidate.isShown();if(phonePanelReady!=nextPhoneReady){phonePanelReady=nextPhoneReady;postPhoneHeartbeat();}
+                    cover.setWarmerDimmed(warmerShowing);
                     updateReservation(root);
-                    if (pager != null) { boolean showingPhone=phoneOverlay!=null&&phoneOverlay.isShowing();if(!showingPhone)updatePages();pager.setVisible(!cover.showingStock()&&!showingPhone); }
-                    if(mediaController!=null){if(!cover.showingStock()&&mediaPageVisible&&(phoneOverlay==null||!phoneOverlay.isShowing()))mediaController.start();else mediaController.stop();}
+                    if (pager != null) { boolean showingPhone=phoneOverlay!=null&&phoneOverlay.isShowing();if(!showingPhone&&!displayingClimate)updatePages();pager.setVisible(!cover.showingStock()&&!showingPhone&&!displayingClimate); }
+                    if(mediaController!=null){if(!cover.showingStock()&&mediaPageVisible&&!displayingClimate&&(phoneOverlay==null||!phoneOverlay.isShowing()))mediaController.start();else mediaController.stop();}
                 }
             }
         } catch (RuntimeException ignored) { detach(); }
@@ -155,13 +284,16 @@ public final class StockPanelEntry extends ModEntry {
         try { Class<?> home=Class.forName("com.mobis.splitscreen.right.SplitScreenHome",false,context.getClassLoader());callGuard=new StockCallGuard(home);phoneEndControl=new StockPhoneEndControl(home); }
         catch(Exception e){callGuard=null;} catch(LinkageError e){callGuard=null;}
         if (ui == null) ui = new Handler(Looper.getMainLooper());
+        if(pickerHost==null)pickerHost=dev.neev.ccnc_media.AppSlotSheet.remoteReceiver(new android.os.ResultReceiver(ui){
+            @Override protected void onReceiveResult(int code,Bundle request){if(code==1)openApps(request);}
+        });
         if(phoneFeed==null)phoneFeed=new StockPhoneFeed(ui,new StockPhoneFeed.Listener(){public void onUpdate(int state,String name,String number,long duration){phoneState=kr.blackr.split.core.PhoneState.fromStock(state,name,number,duration);renderPhone();}});
         phoneFeedReady=phoneFeed.start(context.getClassLoader());
         if (mediaController == null) mediaController=new kr.blackr.split.media.BluetoothMediaController(context,ui,new kr.blackr.split.media.BluetoothMediaController.Listener(){
             public void onBluetoothArtwork(String title,android.graphics.Bitmap image){if(mediaCard!=null)mediaCard.setPanelArtwork(title,image);}
             public void onArtwork(String title,byte[] data){if(mediaCard!=null)mediaCard.setArtwork(title,data);}
             public void onMedia(splitmedia.MediaSnapshot value){if(mediaCard!=null){mediaCard.track(value.title);mediaCard.setTimes(value.positionMs,value.durationMs);}if(mediaCard!=null)mediaCard.render(value.title,value.artist,value.playback==splitmedia.MediaSnapshot.Playback.PLAYING ? kr.blackr.split.media.MediaCard.Playback.PLAYING : value.playback==splitmedia.MediaSnapshot.Playback.PAUSED ? kr.blackr.split.media.MediaCard.Playback.PAUSED : kr.blackr.split.media.MediaCard.Playback.UNKNOWN);refreshMediaActions();}
-            public void onSourceMode(int mode){if(mediaCard!=null)mediaCard.setSourceMode(mode);refreshMediaActions();}
+            public void onSourceMode(int mode,boolean avOff){if(mediaCard!=null)mediaCard.setSourceMode(mode,avOff);refreshMediaActions();}
             public void onUnavailable(){if(mediaCard!=null)mediaCard.clear();}
         });
         if (workerThread == null) {
@@ -188,9 +320,9 @@ public final class StockPanelEntry extends ModEntry {
     private Runnable phoneAction(final int action){final long targetSession=phoneSession;if(targetSession<=0||(phoneCapabilities&(1<<(action-1)))==0)return null;return new Runnable(){public void run(){if(worker==null)return;worker.post(new Runnable(){public void run(){try{Bundle request=new Bundle();request.putInt("action",action);request.putLong("session",targetSession);context.getContentResolver().call(CONFIG,"phone_bridge_command",null,request);}catch(RuntimeException ignored){}}});}};}
     private void postPhoneHeartbeat(){Handler target=worker;if(target==null)return;target.post(new Runnable(){public void run(){try{Bundle beat=new Bundle();beat.putBoolean("ready",phonePanelReady);beat.putBoolean("willing",phoneHostWilling);beat.putLong("session",phoneSession);context.getContentResolver().call(CONFIG,"phone_bridge_panel",null,beat);}catch(RuntimeException ignored){}}});}
     /** Read on the configuration worker, not on the system UI thread. */
-    private Boolean readNavigationForeground(){
+    private android.content.ComponentName readForegroundActivity(){
         try{android.app.ActivityManager manager=(android.app.ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);java.util.List<android.app.ActivityManager.RunningTaskInfo> tasks=manager==null?null:manager.getRunningTasks(1);if(tasks==null||tasks.isEmpty()||tasks.get(0).topActivity==null)return null;
-            String pkg=tasks.get(0).topActivity.getPackageName();if(pkg==null||"com.android.systemui".equals(pkg))return null;return Boolean.valueOf("com.mnsoft.navi".equals(pkg));
+            return tasks.get(0).topActivity;
         }catch(RuntimeException e){return null;}
     }
     private Boolean readNewBoot(){
@@ -204,9 +336,9 @@ public final class StockPanelEntry extends ModEntry {
         FrameLayout surface = new FrameLayout(context);
         LinearLayout layout = new LinearLayout(context); layout.setOrientation(LinearLayout.VERTICAL);
         surface.addView(layout,new FrameLayout.LayoutParams(-1,-1));
-        layout.setBackgroundColor(lightTheme ? 0xfff3f5f5 : 0xff16212a);
-        title = new TextView(context); title.setTextColor(lightTheme ? 0xff182a31 : -1); title.setTextSize(22); title.setGravity(Gravity.CENTER); title.setVisibility(View.GONE);
-
+        layout.setBackgroundColor(lightTheme ? 0xff45545f : 0xff20242b);
+        title = new TextView(context); title.setTextColor(lightTheme ? 0xfff5f6f4 : -1); title.setTextSize(22); title.setGravity(Gravity.CENTER); title.setVisibility(View.GONE);
+        
         stockButton=StockPanelCover.switchButton(context,lightTheme,"순정 화면으로 전환");
         stockButton.setOnClickListener(new View.OnClickListener(){public void onClick(View v){if(cover.showStock() && pager!=null)pager.setVisible(false);}});
         if(showStockButton){
@@ -214,7 +346,7 @@ public final class StockPanelEntry extends ModEntry {
             buttonAt.setMargins(0,14,16,0);
             surface.addView(stockButton,buttonAt);
         }
-        status = new TextView(context); status.setTextColor(lightTheme ? 0xff805000 : 0xffffca80); status.setTextSize(16); status.setGravity(Gravity.CENTER);
+        status = new TextView(context); status.setTextColor(0xffffca80); status.setTextSize(16); status.setGravity(Gravity.CENTER);
         status.setVisibility(View.GONE); layout.addView(status, new LinearLayout.LayoutParams(-1, 40));
         FrameLayout body = new FrameLayout(context);
         indicator = new LinearLayout(context); indicator.setOrientation(LinearLayout.VERTICAL); indicator.setGravity(Gravity.CENTER);
@@ -236,7 +368,7 @@ public final class StockPanelEntry extends ModEntry {
         }
         pager = new AddonPager(context, host, new AddonPager.Listener() {
             public void onPage(int current,int count,String name) {
-                mediaPageVisible=mediaPage && current>0 && current==count;
+                mediaPageVisible=mediaPage && current>0 && current==count-(climatePage?1:0);
                 title.setText(name); title.setVisibility(name.isEmpty() ? View.GONE : View.VISIBLE);
                 indicator.removeAllViews();
                 for (int i=1;i<=count;i++) { View dot=new View(context);
@@ -251,11 +383,73 @@ public final class StockPanelEntry extends ModEntry {
         });
         phonePanel=new kr.blackr.split.phone.PhoneReplyPanel(context,lightTheme);phoneCard=phonePanel.phone();renderPhone();
         phoneOverlay=new kr.blackr.split.phone.PhonePanelOverlay(host,phonePanel,new kr.blackr.split.phone.PhonePanelOverlay.PageLifecycle(){public void setVisible(boolean visible){if(pager!=null)pager.setVisible(visible);}});
-        if(mediaPage)pager.setExtraPage(mediaCard,"");
+        climatePopupCard=createClimateCard();
+        climateOverlay=new kr.blackr.split.phone.PhonePanelOverlay(host,climatePopupCard,new kr.blackr.split.phone.PhonePanelOverlay.PageLifecycle(){public void setVisible(boolean visible){if(pager!=null)pager.setVisible(visible);}});
+        if(mediaPage){mediaCard.setTag("media");pager.setExtraPage(mediaCard,"");}
+        if(climatePage){
+            climateCard=createClimateCard();
+            climateCard.setTag("climate");
+            pager.addExtraPage(climateCard,"");
+        }
         pager.setLightTheme(lightTheme);
-        gesture.setOnPage(new PageSwipeFrame.OnPage() { public boolean onMove(int delta) { return pager != null && pager.move(delta); }});
+        gesture.setOnPage(new PageSwipeFrame.OnPage() { public boolean onMove(int delta) { if(pager==null || climateRequest!=0 || (climateOverlay!=null&&climateOverlay.isShowing()) || !pager.move(delta))return false;
+            String selected=pager.selectedKey();
+            if(selected!=null)context.getSharedPreferences("custom_split_pages",0).edit().putString("last_page",selected).apply();
+            return true; }});
         if (!cover.attach(target, surface, new StockPanelCover.Listener() { public void close() { stockClose(); }})) { pager.close(); pager = null; return; }
-        parent = target; updatePages(); pager.setVisible(true); if(mediaPageVisible && mediaController!=null)mediaController.start();
+        parent = target; updatePages(); pager.restoreSelection(context.getSharedPreferences("custom_split_pages",0).getString("last_page",null)); pager.setVisible(true); if(mediaPageVisible && mediaController!=null)mediaController.start();
+    }
+    private kr.blackr.split.climate.ClimateCard createClimateCard(){
+        return new kr.blackr.split.climate.ClimateCard(context,lightTheme,new kr.blackr.split.climate.ClimateCard.Actions(){
+            public void request(final int action){
+                final long session=climateSession,epoch=climateEpoch;
+                if(session<=0||worker==null)return;
+                worker.post(new Runnable(){public void run(){try{
+                    if(epoch!=climateEpoch || session!=climateSession)return;
+                    Bundle request=new Bundle();request.putLong("session",session);request.putInt("action",action);
+                    Bundle result=context.getContentResolver().call(CONFIG,"climate_bridge_command",null,request);
+                    if(result!=null && result.getLong("sequence",0)>0){
+                        feedbackEpoch=epoch;feedbackSession=session;
+                        climateFeedbackUntil=SystemClock.elapsedRealtime()+1500;
+                        worker.removeCallbacks(climateFeedback);worker.post(climateFeedback);
+                    }
+                }catch(RuntimeException ignored){}}});
+            }
+        });
+    }
+    private long climateFeedbackUntil, feedbackEpoch, feedbackSession;
+    private final Runnable climateFeedback=new Runnable(){public void run(){
+        final long epoch=feedbackEpoch,session=feedbackSession;
+        if(epoch!=climateEpoch || session!=climateSession || SystemClock.elapsedRealtime()>=climateFeedbackUntil)return;
+        try{
+            final Bundle response=context.getContentResolver().call(CONFIG,"climate_bridge_state",null,null);
+            if(response!=null && response.getLong("session",0)==session){
+                final int[] confirmed=response.getIntArray("state");
+                ui.post(new Runnable(){public void run(){
+                    if(epoch!=climateEpoch || session!=climateSession)return;
+                    if(climateCard!=null)climateCard.render(confirmed);
+                    if(climatePopupCard!=null)climatePopupCard.render(confirmed);
+                }});
+            }
+        }catch(RuntimeException ignored){}
+        worker.postDelayed(this,100);
+    }};
+    private void closeClimatePopup(boolean restorePanel){
+        final boolean closePanel=restorePanel&&climateOpenedPanel;
+        if(!restorePanel)climateOpenedPanel=false;
+        climateRequest=0;
+        final kr.blackr.split.climate.ClimateCard closingCard=climatePopupCard;
+        Runnable finish=new Runnable(){public void run(){
+            if(climateRequest!=0||closingCard!=climatePopupCard)return;
+            climateOpenedPanel=false;
+            climateShownRequest=0;
+            if(climateOverlay!=null)climateOverlay.hide();
+            if(closingCard!=null)closingCard.setTranslationX(0);
+            if(closePanel&&phoneState.kind!=kr.blackr.split.core.PhoneState.Kind.INCOMING&&phoneState.kind!=kr.blackr.split.core.PhoneState.Kind.ACTIVE&&callGuard!=null&&!callGuard.stockRequired()&&Settings.System.getInt(context.getContentResolver(),"split_screen_status",-1)==1)stockClose();
+        }};
+        if(restorePanel&&closingCard!=null&&climateOverlay!=null&&climateOverlay.isShowing())
+            closingCard.animate().translationX(closingCard.getWidth()).setDuration(250).withEndAction(finish).start();
+        else finish.run();
     }
     private void updateReservation(View root){
         if(!themeEnabled||!mediaBottom||cover.showingStock()){releaseReservation();return;}
@@ -286,28 +480,33 @@ public final class StockPanelEntry extends ModEntry {
         pager.setPages(selected); shownKeys = new ArrayList<String>(keys);
     }
     private void detach() {
+        dismissApps();
+        climateEpoch++;
+        if(climateShownRequest!=0){climateShownRequest=0;climateRequest=0;}
         if(phonePanelReady){phonePanelReady=false;postPhoneHeartbeat();}
         releaseReservation();
         if(phoneOverlay!=null){phoneOverlay.close();phoneOverlay=null;}
+        if(climateOverlay!=null){climateOverlay.close();climateOverlay=null;}
+        climatePopupCard=null;
         if(phonePanel!=null){phonePanel.close();phonePanel=null;}
-        if (mediaController!=null)mediaController.stop(); mediaCard=null;phoneCard=null;mediaPageVisible=false;
+        if (mediaController!=null)mediaController.stop(); mediaCard=null;phoneCard=null;climateCard=null;mediaPageVisible=false;
         if (pager != null) { pager.close(); pager = null; }
         cover.release(); parent = null; indicator = null; title = null; status = null;stockButton=null;shownKeys.clear();
     }
-    private void stockClose() {
+    private boolean stockClose() {
         try {
             View root = window("SS_Button_Window", 2026);
-            if (!(root instanceof ViewGroup)) return;
+            if (!(root instanceof ViewGroup)) return false;
             ViewGroup group = (ViewGroup) root;
             for (int i=0;i<Math.min(2,group.getChildCount());i++) {
                 View target=group.getChildAt(i);
                 if (!(target instanceof android.widget.ImageButton) || !target.isShown()) continue;
                 long now=SystemClock.uptimeMillis();float x=target.getWidth()/2f,y=target.getHeight()/2f;
                 MotionEvent down=MotionEvent.obtain(now,now,MotionEvent.ACTION_DOWN,x,y,0), up=MotionEvent.obtain(now,now+30,MotionEvent.ACTION_UP,x,y,0);
-                try { target.dispatchTouchEvent(down);target.dispatchTouchEvent(up); } finally { down.recycle();up.recycle(); }
-                return;
+                try { boolean handled=target.dispatchTouchEvent(down);return target.dispatchTouchEvent(up)&&handled; } finally { down.recycle();up.recycle(); }
             }
         } catch (ReflectiveOperationException ignored) { } catch (RuntimeException ignored) { }
+        return false;
     }
     private static View window(String title,int type) throws ReflectiveOperationException {
         Class<?> cls=Class.forName("android.view.WindowManagerGlobal");Object global=cls.getMethod("getInstance").invoke(null);

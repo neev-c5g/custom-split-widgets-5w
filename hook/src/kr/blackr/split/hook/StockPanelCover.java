@@ -12,6 +12,11 @@ public final class StockPanelCover {
     public interface Listener { void close(); }
     private ViewGroup parent;
     private Cover cover;
+    private boolean rounded = true;
+    public void setRounded(boolean value) {
+        rounded = value;
+        if (cover != null) cover.setRounded(value);
+    }
     private View windowRoot;
     private final android.graphics.drawable.Drawable seam = new android.graphics.drawable.Drawable() {
         private final android.graphics.Paint clear = new android.graphics.Paint();
@@ -49,6 +54,7 @@ public final class StockPanelCover {
             if (root.getChildAt(i) instanceof Cover) return false;
         }
         Cover next = new Cover(root, listener);
+        next.setRounded(rounded);
         try {
             next.addView(content, new FrameLayout.LayoutParams(-1, -1));
             root.addView(next, new ViewGroup.LayoutParams(-1, -1));
@@ -116,6 +122,12 @@ public final class StockPanelCover {
         if(button!=null && button.getParent() instanceof ViewGroup)((ViewGroup)button.getParent()).removeView(button);
         if(cover!=null && cover.getVisibility()!=View.VISIBLE){cover.setVisibility(View.VISIBLE);showSeamMask();}
     }
+    public void setWarmerDimmed(boolean dimmed) {
+        if (cover != null && cover.warmerDimmed != dimmed) {
+            cover.warmerDimmed = dimmed;
+            cover.invalidate();
+        }
+    }
     public boolean showingStock(){return restoreButton!=null;}
     public boolean attached() {
         return parent != null && cover != null && cover.getParent() == parent;
@@ -141,6 +153,7 @@ public final class StockPanelCover {
         private float startX, startY;
         private int pointer = -1;
         private boolean closing;
+        private boolean warmerDimmed;
         Cover(ViewGroup root, Listener listener) {
             super(root.getContext());
             this.listener = listener;
@@ -150,21 +163,29 @@ public final class StockPanelCover {
         }
         private final android.graphics.Path outline = new android.graphics.Path();
         private static final int INSET=12;
-        private static int bottomInset(int height) { return height > PanelHeightLease.BAR_TOP ? 0 : INSET; }
+        private boolean rounded;
         private final android.graphics.Path outside=new android.graphics.Path();
         private final android.graphics.Paint clearEdge=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        @Override protected void onMeasure(int widthSpec,int heightSpec){
-            int height=MeasureSpec.getSize(heightSpec);
-            int top=INSET, bottom=bottomInset(height);
-            if(getPaddingLeft()!=INSET || getPaddingTop()!=top || getPaddingBottom()!=bottom)setPadding(INSET,top,INSET,bottom);
-            super.onMeasure(widthSpec,heightSpec);
+        void setRounded(boolean value) {
+            if (rounded == value) return;
+            rounded = value;
+            int inset = rounded ? INSET : 0;
+            setPadding(inset,inset,inset,inset);
+            updateOutline(getWidth(),getHeight());
+            invalidate();
         }
         @Override protected void onSizeChanged(int w, int h, int oldWidth, int oldHeight) {
             super.onSizeChanged(w,h,oldWidth,oldHeight);
+            updateOutline(w,h);
+        }
+        private void updateOutline(int w,int h) {
             outline.reset();
-            if (w > 2*INSET && h > INSET+bottomInset(h)) outline.addRoundRect(
-                    new android.graphics.RectF(INSET, INSET, w-INSET, h-bottomInset(h)),
-                    28, 28, android.graphics.Path.Direction.CW);
+            if (rounded && w > 2*INSET && h > 2*INSET) {
+                outline.addRoundRect(new android.graphics.RectF(INSET, INSET, w-INSET, h-INSET),
+                        28, 28, android.graphics.Path.Direction.CW);
+            } else {
+                outline.addRect(0,0,w,h,android.graphics.Path.Direction.CW);
+            }
             outside.reset();
             outside.setFillType(android.graphics.Path.FillType.EVEN_ODD);
             outside.addRect(0,0,w,h,android.graphics.Path.Direction.CW);
@@ -175,6 +196,7 @@ public final class StockPanelCover {
             int save=canvas.save();
             canvas.clipPath(outline);
             super.draw(canvas);
+            if (warmerDimmed) canvas.drawColor(0x99000000);
             canvas.restoreToCount(save);
         }
         void cancelGesture() { pointer = -1; closing = false; }

@@ -1,4 +1,4 @@
-# 분할화면 커스텀 1.0.2
+# 분할화면 커스텀 1.0.3
 
 순정 오른쪽 분할화면을 열면 선택한 외부 앱의 위젯을 표시합니다. 앱에서 기능을 켜고 설치된 위젯을 선택할 수 있습니다. 외부 앱 연동 방법은 [위젯 SDK 및 개발 안내](widget-sdk/README.md)를 참고하세요.
 
@@ -14,8 +14,8 @@
 
 **택시미터기는 별도 설치 앱입니다.** 설치한 뒤 분할화면 커스텀 설정에서 택시미터기 위젯을 활성화해 주세요. [택시미터기 다운로드 및 설치 안내](https://github.com/neev-c5g/taximeter-5w)
 
-- [NEMESIS USB 설치 ZIP](custom-split-main-1.0.2-nemesis.zip)
-- [NEMESIS 패키지 ZIP](custom-split-main-1.0.2-nemesis-package.zip)
+- [NEMESIS USB 설치 ZIP](custom-split-main-1.0.3-nemesis.zip)
+- [NEMESIS 패키지 ZIP](custom-split-main-1.0.3-nemesis-package.zip)
 - [파일 무결성 SHA-256](SHA256SUMS)
 
 HMG-API 1.0.2 이상이 필요합니다. USB 설치 ZIP은 압축을 풀어 USB의 최상위에 복사합니다. 다른 설치 패키지와 `NEMESIS.data`를 덮어쓰지 않도록 각각 따로 설치하세요. 앱을 설치한 후 차량 앱 목록에서 **분할화면 커스텀**을 열어 설정하세요.
@@ -39,3 +39,9 @@ HMG-API 1.0.2 이상이 필요합니다. USB 설치 ZIP은 압축을 풀어 USB�
 **분할화면 패널 10장 · 위쪽 화이트, 아래쪽 블랙**
 
 ![분할화면 패널 10장 · 위쪽 화이트, 아래쪽 블랙](docs/screens/v1.0.2/panels-10.jpg)
+
+## 1.0.3 열선 / 통풍
+
+열선 / 통풍 연동 화면을 오른쪽 패널에 표시합니다. 아래는 시뮬레이션 화면입니다. SDK는 기존 1.0.2를 사용합니다.
+
+![열선 / 통풍 분할창](docs/screens/climate-split.png)
