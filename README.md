@@ -1,5 +1,5 @@
 > **이 프로젝트는 [new-gen-theme-for-5w](https://github.com/neev-c5g/new-gen-theme-for-5w)로 통합되었습니다.**
-> 분할화면 위젯은 이제 ccNC 테마와 하나의 모드(New Generation Theme)로 배포됩니다. 새 설치와 업데이트는 위 저장소를 이용해 주세요. 이 저장소는 더 이상 업데이트하지 않습니다.
+> 분할화면 위젯은 이제 ccNC 테마와 하나의 모드(New Generation Theme)로 배포됩니다. 새 설치와 업데이트는 위 저장소의 [릴리스](https://github.com/neev-c5g/new-gen-theme-for-5w/releases/latest)를 이용해 주세요. 설치 전에 [웹 시뮬레이터](https://neev-c5g.github.io/new-gen-theme-for-5w/)에서 화면을 눌러 볼 수 있습니다. 이 저장소는 더 이상 업데이트하지 않습니다.
 
 # 분할화면 커스텀 1.0.3
 
