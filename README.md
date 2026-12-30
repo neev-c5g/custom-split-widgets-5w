@@ -25,7 +25,7 @@ HMG-API 1.0.2 이상이 필요합니다. USB 설치 ZIP은 압축을 풀어 USB�
 
 아이오닉 5의 Gen5W Android 4.4 및 기존 테마 환경에서 순정 손잡이, 패널 닫기와 주차 카메라 버튼 동작을 확인했습니다.
 
-`app`, `hook`, `sdk`, `src`, `examples`, `tests`는 해당 버전의 소스입니다. 빌드에는 Android SDK와 HMG-API 소스, 별도로 보관한 서명 키가 필요합니다.
+`app`, `hook`, `sdk`, `src`, `examples`, `tests`는 해당 버전의 소스입니다.
 
 ## 화면 미리보기
 
